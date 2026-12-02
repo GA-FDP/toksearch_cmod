@@ -10,7 +10,7 @@ need a BEARER_TOKEN for the fdp-cmod namespace and the FDP environment
 The expected values are the ones published in the READMEs of MIT's fdp-cmod
 repo, produced on Ubuntu 24.04 / gfortran 13 against a local copy of the C-Mod
 archive. Reproducing them here -- on a different OS, a different gfortran, a
-patched MDSplus, and over Pelican rather than local disk -- is what tells us
+conda-forge MDSplus build, and over Pelican rather than local disk -- is what tells us
 the port is faithful, so they are pinned exactly rather than approximately.
 
 Every node below is unreadable without this package's native half: the

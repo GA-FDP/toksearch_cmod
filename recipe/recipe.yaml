@@ -23,7 +23,7 @@ build:
   # means linux-64, and a python variant matrix comes with it.
   #
   # linux-64-only costs nothing real here: every compiled member of the FDP
-  # stack (mdsplus-xrdcl, xrdcl-pelican-fdp, libfdpio2) is linux-64 already,
+  # stack (mdsip-pelican, mdsip-fdp, libfdpio2) is linux-64 already,
   # and ga-fdp publishes no osx or win subdir at all. A catalog entry that
   # resolved on macOS would point at a transport that cannot exist there.
   script: build.sh
@@ -42,8 +42,9 @@ requirements:
     - setuptools
     - versioneer
     # libHYBEXE.so #includes mdslib.inc and links -lMdsLib. This is the
-    # MDSplus the whole FDP stack uses (the XRootD/Pelican-patched fork).
-    - mdsplus-xrdcl >=1.0.1
+    # MDSplus the whole FDP stack uses: stock conda-forge MDSplus, as blessed
+    # by fdp-core 1.42.0 (the mdsplus-xrdcl fork is retired).
+    - mdsplus >=7.160.3,<8
   # rattler-build 0.39 synthesises a python run-export of
   # `python 3.12.* *_debug_cpython` from a host python whose build string is
   # plainly `h5f976f7_2_cpython`. conda-forge declares no such export and the
@@ -68,12 +69,20 @@ requirements:
     # this device rather than try a dead endpoint. That landed in fdp 0.5.0
     # alongside multi-device env composition. On anything older, the
     # omission is not handled and the guard test below fails.
-    - fdp >=0.5.0
-    - fdp-schema >=0.2.1
+    #
+    # Raised to 0.14.2 for stock MDSplus: fdp 0.14 is the first to export
+    # default_tree_path in mdsip-pelican form (pelican://host:port::/path),
+    # via fdp-schema 0.5.0's mds_tree_path. Older fdp writes the plain URL,
+    # which mdsip-pelican cannot open, so no C-Mod tree reads at all.
+    - fdp >=0.14.2
+    - fdp-schema >=0.5.0
     # Not merely a build-time dependency: libHYBEXE.so carries a DT_NEEDED on
     # libMdsLib.so, and MDSplus is what dlopen()s these libraries in the first
     # place.
-    - mdsplus-xrdcl >=1.0.1
+    - mdsplus >=7.160.3,<8
+    # Stock MDSplus cannot open pelican:// tree files by itself. C-Mod has no
+    # mdsip relay, so every tree read goes through this thick-client plugin.
+    - mdsip-pelican >=0.5.0
     # NOT a dependency: toksearch. This package imports nothing from it.
     # Reading C-Mod data does need `toksearch.MdsSignal`, but `fdp` already
     # depends on toksearch, so it arrives either way and a second floor here
@@ -97,8 +106,8 @@ tests:
     requirements:
       run:
         - pytest
-        - fdp >=0.5.0
-        - fdp-schema >=0.2.1
+        - fdp >=0.14.2
+        - fdp-schema >=0.5.0
 
 about:
   homepage: https://github.com/GA-FDP/toksearch_cmod

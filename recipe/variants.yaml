@@ -7,3 +7,5 @@ python:
   # find. Same trap as toksearch#63 / ptdata#50.
   - "3.11.*"
   - "3.12.*"
+  # fdp-core pins python 3.13.
+  - "3.13.*"

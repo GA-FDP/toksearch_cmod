@@ -20,6 +20,11 @@ from toksearch_cmod.data import cmod_yaml
 EXPECTED_SEARCH_PATH = (
     "pelican://osg-htc.org:443/fdp-cmod/cmod_archive/~i~h/~g~f/~e~d/~t"
 )
+# The same entry as fdp exports it for mdsip-pelican: "::" separates the
+# server from the path.
+EXPECTED_TREE_PATH = (
+    "pelican://osg-htc.org:443::/fdp-cmod/cmod_archive/~i~h/~g~f/~e~d/~t"
+)
 
 
 @pytest.fixture(scope="module")
@@ -59,7 +64,7 @@ def test_no_origin_server():
 
     The cmod origin (fdp-cmod-origin.nationalresearchplatform.org) serves
     HTTP on :8083 only -- unlike the d3d origin it has no XRootD listener on
-    :8443. Data access is unaffected because xrdcl-pelican reads over HTTP
+    :8443. Data access is unaffected because mdsip-pelican reads over HTTP
     through the OSDF caches, but there is no `root://` endpoint for `fdp ls`.
     Leaving origin_server unset is what makes fdp's `origin` capability skip
     this device instead of hanging on a closed port. If someone copies d3d's
@@ -120,7 +125,7 @@ def test_env_wiring():
     from fdp.environment import build_device_config
 
     cfg = build_device_config(catalog["cmod"])
-    assert cfg["default_tree_path"] == EXPECTED_SEARCH_PATH
+    assert cfg["default_tree_path"] == EXPECTED_TREE_PATH
     assert "MDS_PATH" in cfg
     assert cfg.get("XRD_PELICANUSEAUTHHEADERS") == "true"
     # Locator-gated: cmod has no ptdata_indexed or sql locator, so none of
