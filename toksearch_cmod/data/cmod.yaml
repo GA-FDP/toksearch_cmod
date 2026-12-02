@@ -9,7 +9,7 @@ pelican_root: pelican://osg-htc.org:443/fdp-cmod
 # The d3d origin exposes XRootD on :8443, but the cmod origin
 # (fdp-cmod-origin.nationalresearchplatform.org) listens only on HTTP :8083 --
 # 8443 and 1094 are closed. Data access is unaffected, because the
-# xrdcl-pelican plugin reads over HTTP through the OSDF caches; but there is
+# mdsip-pelican plugin reads over HTTP through the OSDF caches; but there is
 # no `root://` endpoint for `fdp ls` to talk to. Leaving origin_server unset
 # makes fdp's "origin" capability predicate correctly skip this device
 # instead of hanging on a dead port. Set it if/when the origin opens 8443.
