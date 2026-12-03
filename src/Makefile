@@ -61,19 +61,34 @@ FFLAGS = -c -g -O3 -ffloat-store -funroll-loops -fPIC -fno-automatic \
 # $PREFIX/lib. The upstream build relied on the process having already
 # loaded libMdsLib, or on LD_LIBRARY_PATH; neither is guaranteed when
 # MDSplus dlopen()s us out of an arbitrary process.
+#
+# macOS: Mach-O spells all of this differently. The suffix is .dylib (MDSplus
+# appends SHARELIB_TYPE, ".dylib" there), $ORIGIN is @loader_path, the
+# install name must be @rpath-relative so the library is relocatable, and
+# Apple's ld has no --defsym: -alias takes the (underscore-prefixed) Mach-O
+# symbol names instead.
+UNAME_S := $(shell uname -s)
+ifeq ($(UNAME_S),Darwin)
+SO      = dylib
+LDFLAGS = -dynamiclib -Wl,-rpath,@loader_path -install_name @rpath/$(@F) $(EXTRA_LDFLAGS)
+alias   = -Wl,-alias,_$(2),_$(1)
+else
+SO      = so
 LDFLAGS = -shared -Wl,-rpath,'$$ORIGIN' $(EXTRA_LDFLAGS)
+alias   = -Wl,--defsym,$(1)=$(2)
+endif
 
 IMSL_OBJS   = $(addprefix $(BUILD)/,murrv.o mrrrr.o muzrv.o mrrzz.o imsl_int.o)
 HYBEXE_OBJS = $(addprefix $(BUILD)/,hybrid_get_p_to_v.o get_input_p_to_v_int.o)
 
 # MDSplus calls these by their UPPERCASE names (IMAGE->ROUTINE in the tree
 # expressions); gfortran emits lowercase-with-underscore. Alias them.
-IMSL_ENTRIES   = -Wl,--defsym,MURRV=murrv_ -Wl,--defsym,MRRRR=mrrrr_ \
-                 -Wl,--defsym,MUZRV=muzrv_ -Wl,--defsym,MRRZZ=mrrzz_
-HYBEXE_ENTRIES = -Wl,--defsym,GET_INPUT_P_TO_V=get_input_p_to_v
+IMSL_ENTRIES   = $(call alias,MURRV,murrv_) $(call alias,MRRRR,mrrrr_) \
+                 $(call alias,MUZRV,muzrv_) $(call alias,MRRZZ,mrrzz_)
+HYBEXE_ENTRIES = $(call alias,GET_INPUT_P_TO_V,get_input_p_to_v)
 
 .PHONY: all clean install
-all: $(BUILD)/libIMSL.so $(BUILD)/libHYBEXE.so $(BUILD)/libMMUL.so
+all: $(BUILD)/libIMSL.$(SO) $(BUILD)/libHYBEXE.$(SO) $(BUILD)/libMMUL.$(SO)
 
 $(BUILD):
 	mkdir -p $(BUILD)
@@ -86,12 +101,12 @@ $(BUILD)/%.o: imsl/%.f | $(BUILD)
 $(BUILD)/imsl_int.o: imsl/imsl_int.f | $(BUILD)
 	$(F77) $(FFLAGS) -fno-underscoring -o $@ $<
 
-$(BUILD)/libIMSL.so: $(IMSL_OBJS)
+$(BUILD)/libIMSL.$(SO): $(IMSL_OBJS)
 	$(F77) $(LDFLAGS) -o $@ $^ $(IMSL_ENTRIES)
 
 # C-Mod expressions reference MMUL more often than IMSL; same library.
-$(BUILD)/libMMUL.so: $(BUILD)/libIMSL.so
-	ln -sf libIMSL.so $@
+$(BUILD)/libMMUL.$(SO): $(BUILD)/libIMSL.$(SO)
+	ln -sf libIMSL.$(SO) $@
 
 # --- HYBEXE (needs mdslib.inc and libMdsLib) --------------------------
 $(BUILD)/hybrid_get_p_to_v.o: hybexe/hybrid_get_p_to_v.F | $(BUILD)
@@ -101,7 +116,7 @@ $(BUILD)/hybrid_get_p_to_v.o: hybexe/hybrid_get_p_to_v.F | $(BUILD)
 $(BUILD)/get_input_p_to_v_int.o: hybexe/get_input_p_to_v_int.f | $(BUILD)
 	$(F77) $(FFLAGS) -fno-underscoring -I$(MDSPLUS_DIR)/include -o $@ $<
 
-$(BUILD)/libHYBEXE.so: $(HYBEXE_OBJS)
+$(BUILD)/libHYBEXE.$(SO): $(HYBEXE_OBJS)
 	$(F77) $(LDFLAGS) -o $@ $^ \
 	    -L$(MDSPLUS_DIR)/lib -lMdsLib $(HYBEXE_ENTRIES)
 
@@ -112,8 +127,8 @@ $(BUILD)/libHYBEXE.so: $(HYBEXE_OBJS)
 # needs no environment variables and no changes to fdp.
 install: all
 	mkdir -p $(PREFIX)/lib $(PREFIX)/tdi
-	cp $(BUILD)/libIMSL.so $(BUILD)/libHYBEXE.so $(PREFIX)/lib/
-	ln -sf libIMSL.so $(PREFIX)/lib/libMMUL.so
+	cp $(BUILD)/libIMSL.$(SO) $(BUILD)/libHYBEXE.$(SO) $(PREFIX)/lib/
+	ln -sf libIMSL.$(SO) $(PREFIX)/lib/libMMUL.$(SO)
 	cp tdi/*.fun tdi/*.py $(PREFIX)/tdi/
 
 clean:

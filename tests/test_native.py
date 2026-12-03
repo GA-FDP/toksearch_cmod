@@ -24,6 +24,26 @@ PREFIX = Path(sys.prefix)
 LIB_DIR = PREFIX / "lib"
 TDI_DIR = PREFIX / "tdi"
 
+# MDSplus appends its SHARELIB_TYPE to the image name, and that is .dylib on
+# macOS.
+SO = "dylib" if sys.platform == "darwin" else "so"
+
+# Every variable that could let a library be found by search path rather than
+# by the rpath it carries. glibc and dyld read these once at process start,
+# so a check has to run in a fresh process without them.
+SEARCH_PATH_VARS = ("LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH",
+                    "DYLD_FALLBACK_LIBRARY_PATH", "MDSPLUS_LIBRARY_PATH",
+                    "MDSPLUS_DIR")
+
+
+def _run_scrubbed(code):
+    import subprocess
+
+    env = {k: v for k, v in os.environ.items() if k not in SEARCH_PATH_VARS}
+    return subprocess.run(
+        [sys.executable, "-c", code], env=env, capture_output=True, text=True
+    )
+
 # The five custom TDI functions identified by instrumenting MDSplus across 26
 # C-Mod shots, one per operating year (see src/README.md).
 TDI_FILES = [
@@ -36,7 +56,7 @@ TDI_FILES = [
 
 # The UPPERCASE names C-Mod tree expressions invoke via IMAGE->ROUTINE.
 # gfortran emits lowercase-with-underscore, so these exist only because of
-# `ld --defsym` aliases. A dropped flag would still produce a library that
+# linker aliases (--defsym on Linux, -alias on macOS). A dropped flag would still produce a library that
 # loads, and would fail much later with LibKEYNOTFOU, so pin them here.
 IMSL_ENTRY_POINTS = ["MURRV", "MRRRR", "MUZRV", "MRRZZ"]
 HYBEXE_ENTRY_POINTS = ["GET_INPUT_P_TO_V"]
@@ -67,7 +87,7 @@ def test_tdi_dir_is_what_fdp_puts_on_mds_path():
 
 @pytest.mark.parametrize(
     "libname,entry_points",
-    [("libIMSL.so", IMSL_ENTRY_POINTS), ("libHYBEXE.so", HYBEXE_ENTRY_POINTS)],
+    [(f"libIMSL.{SO}", IMSL_ENTRY_POINTS), (f"libHYBEXE.{SO}", HYBEXE_ENTRY_POINTS)],
 )
 def test_library_loads_and_exports_entry_points(libname, entry_points):
     """The libraries load, and expose the uppercase aliases by which C-Mod
@@ -78,7 +98,7 @@ def test_library_loads_and_exports_entry_points(libname, entry_points):
     lib = ctypes.CDLL(str(path))
     for sym in entry_points:
         assert getattr(lib, sym, None) is not None, (
-            f"{libname} does not export {sym}; the `ld --defsym` alias was "
+            f"{libname} does not export {sym}; the linker alias was "
             "probably dropped from the link"
         )
 
@@ -86,29 +106,49 @@ def test_library_loads_and_exports_entry_points(libname, entry_points):
 def test_mmul_is_an_alias_for_imsl():
     """C-Mod expressions reference MMUL more often than IMSL, but there is
     only one library. Upstream ships MMUL as a soft link."""
-    mmul = LIB_DIR / "libMMUL.so"
-    assert mmul.is_symlink(), f"{mmul} should be a symlink to libIMSL.so"
-    assert os.readlink(mmul) == "libIMSL.so"
+    mmul = LIB_DIR / f"libMMUL.{SO}"
+    assert mmul.is_symlink(), f"{mmul} should be a symlink to libIMSL.{SO}"
+    assert os.readlink(mmul) == f"libIMSL.{SO}"
 
 
 def test_hybexe_can_find_libmdslib_without_ld_library_path():
-    """libHYBEXE.so has a DT_NEEDED on libMdsLib.so. MDSplus dlopen()s it
-    from arbitrary processes, so it must resolve that on its own rather than
-    relying on the caller having libMdsLib already loaded or on
-    LD_LIBRARY_PATH being set -- hence -rpath $ORIGIN in src/Makefile."""
-    env = dict(os.environ)
-    env.pop("LD_LIBRARY_PATH", None)
-
-    import subprocess
-
-    code = (
+    """libHYBEXE links libMdsLib. MDSplus dlopen()s it from arbitrary
+    processes, so it must resolve that on its own rather than relying on the
+    caller having libMdsLib already loaded or on a search path being set --
+    hence the $ORIGIN / @loader_path rpath in src/Makefile."""
+    result = _run_scrubbed(
         "import ctypes, sys, pathlib;"
-        f"ctypes.CDLL(str(pathlib.Path(sys.prefix) / 'lib' / 'libHYBEXE.so'));"
+        f"ctypes.CDLL(str(pathlib.Path(sys.prefix) / 'lib' / 'libHYBEXE.{SO}'));"
         "print('ok')"
     )
-    result = subprocess.run(
-        [sys.executable, "-c", code], env=env, capture_output=True, text=True
+    assert result.returncode == 0, (
+        f"libHYBEXE.{SO} failed to load without a search path: " + result.stderr
+    )
+
+
+@pytest.mark.parametrize(
+    "image,symbol", [("HYBEXE", "GET_INPUT_P_TO_V"), ("MMUL", "MURRV")]
+)
+def test_mdsplus_resolves_image_by_bare_name(image, symbol):
+    """The lookup C-Mod expressions actually perform: IMAGE->ROUTINE, which
+    MDSplus turns into dlopen("lib" + IMAGE + suffix) by bare name. That is
+    found only because the library sits beside libMdsShr, whose rpath points
+    at its own directory. On macOS a bare-name dlopen is resolved
+    differently from Linux, so this is the test that proves the layout holds
+    there too."""
+    result = _run_scrubbed(
+        "import ctypes\n"
+        "from MDSplus.version import load_library\n"
+        "shr = load_library('MdsShr')\n"
+        "f = shr.LibFindImageSymbol_C\n"
+        "f.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.POINTER(ctypes.c_void_p)]\n"
+        "f.restype = ctypes.c_int\n"
+        "addr = ctypes.c_void_p()\n"
+        f"status = f(b'{image}', b'{symbol}', ctypes.byref(addr))\n"
+        "print(status, addr.value)\n"
+        "raise SystemExit(0 if status & 1 and addr.value else 1)\n"
     )
     assert result.returncode == 0, (
-        "libHYBEXE.so failed to load without LD_LIBRARY_PATH: " + result.stderr
+        f"MDSplus could not resolve {image}->{symbol} with no search path set: "
+        + result.stdout + result.stderr
     )
