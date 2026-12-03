@@ -33,7 +33,7 @@ VCS = "git"
 style = "pep440"
 versionfile_source = "toksearch_cmod/_version.py"
 versionfile_build = "toksearch_cmod/_version.py"
-tag_prefix = "release-"
+tag_prefix = "staging-"
 parentdir_prefix = "toksearch_cmod-"
 
 [project.entry-points."fdp_schema.catalogs"]
