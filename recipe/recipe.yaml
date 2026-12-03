@@ -17,15 +17,14 @@ build:
   # NOT noarch, despite the Python half being pure data.
   #
   # This package ships MIT PSFC's custom C-Mod support: five TDI functions
-  # (portable text) and two FORTRAN libraries, libHYBEXE.so and libIMSL.so.
+  # (portable text) and two FORTRAN libraries, libHYBEXE and libIMSL.
   # Without them a large set of C-Mod nodes cannot be evaluated at all --
   # notably the plasma current, \IP, which needs HYBEXE. Compiled content
-  # means linux-64, and a python variant matrix comes with it.
+  # means one build per platform (linux-64, osx-arm64), with a python
+  # variant matrix on each.
   #
-  # linux-64-only costs nothing real here: every compiled member of the FDP
-  # stack (mdsip-pelican, mdsip-fdp, libfdpio2) is linux-64 already,
-  # and ga-fdp publishes no osx or win subdir at all. A catalog entry that
-  # resolved on macOS would point at a transport that cannot exist there.
+  # osx-arm64 because fdp-core is a single noarch package that installs on
+  # both platforms, and every one of its members must resolve on both.
   script: build.sh
 
 requirements:
@@ -33,8 +32,15 @@ requirements:
     # Pinned to match ptdata's toolchain. sysroot 2.17 keeps the artifact from
     # inheriting the build machine's glibc -- the defect that left
     # ga-dfl-labeler constrained to __glibc <2.35 and needing a CI override.
-    - gfortran=10
-    - sysroot_linux-64 ==2.17
+    - if: linux
+      then:
+        - gfortran=10
+        - sysroot_linux-64 ==2.17
+    # macOS has no equivalent pin to keep: this is the first osx build.
+    - if: osx
+      then:
+        - ${{ compiler('fortran') }}
+        - ${{ stdlib('c') }}
     - make
   host:
     - python
@@ -76,9 +82,8 @@ requirements:
     # which mdsip-pelican cannot open, so no C-Mod tree reads at all.
     - fdp >=0.14.2
     - fdp-schema >=0.5.0
-    # Not merely a build-time dependency: libHYBEXE.so carries a DT_NEEDED on
-    # libMdsLib.so, and MDSplus is what dlopen()s these libraries in the first
-    # place.
+    # Not merely a build-time dependency: libHYBEXE links libMdsLib, and
+    # MDSplus is what dlopen()s these libraries in the first place.
     - mdsplus >=7.160.3,<8
     # Stock MDSplus cannot open pelican:// tree files by itself. C-Mod has no
     # mdsip relay, so every tree read goes through this thick-client plugin.

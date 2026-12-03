@@ -40,12 +40,12 @@ unreadable without it.
 Installation is deliberately configuration-free. The TDI functions go to
 `$PREFIX/tdi`, which is exactly what `fdp` sets `MDS_PATH` to, and the shared
 libraries go to `$PREFIX/lib`, where MDSplus's bare `dlopen("libHYBEXE.so")`
-finds them via `libMdsShr`'s `RPATH $ORIGIN`. No environment variables, and no
-changes to `fdp`. `tests/test_native.py` guards that layout.
+(`.dylib` on macOS) finds them beside `libMdsShr`, via its rpath. No
+environment variables, and no changes to `fdp`. `tests/test_native.py` guards
+that layout.
 
-Because of the compiled half, this package is **linux-64 only**. That costs
-nothing in practice: every compiled member of the FDP stack is linux-64
-already, and `ga-fdp` publishes no osx or win subdir.
+Because of the compiled half there is one build per platform: linux-64 and
+osx-arm64, the two platforms `fdp-core` installs on.
 
 ## Data layout
 

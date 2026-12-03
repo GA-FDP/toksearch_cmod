@@ -1,7 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 
-export PKG_VERSION=$(pixi run python ../print_version.py)
+# Plain python3 (3.11+ for tomllib): versioneer needs only git, and the pixi
+# dev environment is linux-64 only, so `pixi run` cannot work on macOS.
+export PKG_VERSION=$(python3 ../print_version.py)
 
 echo "Building version: ${PKG_VERSION}"
 

@@ -19,7 +19,7 @@ ${PYTHON} -m pip install . --no-deps --no-build-isolation --ignore-installed -vv
 #     libMdsShr's RPATH $ORIGIN.
 # See tests/test_native.py, which asserts this layout.
 #
-# CONDA_BUILD_SYSROOT carries the old-glibc sysroot that keeps the artifact
+# CONDA_BUILD_SYSROOT carries (Linux only; unset on macOS) the old-glibc sysroot that keeps the artifact
 # from being over-constrained to the build machine's glibc (the bug that left
 # ga-dfl-labeler pinned to __glibc <2.35). conda-forge's compiler activation
 # usually injects it already; pass it explicitly so we don't depend on that.
@@ -35,16 +35,22 @@ make -C src install \
     EXTRA_LDFLAGS="${EXTRA}"
 
 # Fail loudly here rather than at import time if the UPPERCASE aliases that
-# the tree expressions call did not make it into .dynsym. They come from
-# `ld --defsym`, which silently produces a working-looking library if the
-# flag is dropped, so this is worth checking at build time.
+# the tree expressions call did not make it into the export table. They come
+# from linker aliases (--defsym on Linux, -alias on macOS), which silently
+# produce a working-looking library if the flag is dropped, so this is worth
+# checking at build time. Mach-O prefixes every C symbol with an underscore.
+if [ "$(uname -s)" = Darwin ]; then
+    SO=dylib; NM="nm -gU"; US=_
+else
+    SO=so; NM="nm -D --defined-only"; US=
+fi
 for sym in MURRV MRRRR MUZRV MRRZZ; do
-    nm -D --defined-only "${PREFIX}/lib/libIMSL.so" | grep -qE " ${sym}\$" \
-        || { echo "ERROR: libIMSL.so is missing entry point ${sym}" >&2; exit 1; }
+    ${NM} "${PREFIX}/lib/libIMSL.${SO}" | grep -qE " ${US}${sym}\$" \
+        || { echo "ERROR: libIMSL.${SO} is missing entry point ${sym}" >&2; exit 1; }
 done
-nm -D --defined-only "${PREFIX}/lib/libHYBEXE.so" | grep -qE " GET_INPUT_P_TO_V\$" \
-    || { echo "ERROR: libHYBEXE.so is missing entry point GET_INPUT_P_TO_V" >&2; exit 1; }
+${NM} "${PREFIX}/lib/libHYBEXE.${SO}" | grep -qE " ${US}GET_INPUT_P_TO_V\$" \
+    || { echo "ERROR: libHYBEXE.${SO} is missing entry point GET_INPUT_P_TO_V" >&2; exit 1; }
 
 echo "Native C-Mod support installed:"
-ls -l "${PREFIX}/lib/libIMSL.so" "${PREFIX}/lib/libMMUL.so" "${PREFIX}/lib/libHYBEXE.so"
+ls -l "${PREFIX}/lib/libIMSL.${SO}" "${PREFIX}/lib/libMMUL.${SO}" "${PREFIX}/lib/libHYBEXE.${SO}"
 ls -l "${PREFIX}/tdi/"*.fun "${PREFIX}/tdi/load_spect_rois.py"
