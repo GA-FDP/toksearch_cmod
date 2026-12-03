@@ -7103,8 +7103,8 @@ packages:
   timestamp: 1796143234464
 - pypi: ./
   name: toksearch-cmod
-  version: 0.1.0+0.g8bc1821.dirty
-  sha256: fc47561b0a0174f8db7191f3cb8607653378c8a5ae1084cd33ad1585e3a41f32
+  version: 0+untagged.4.g45d9059.dirty
+  sha256: 4ea4e43bedbb795d70f105ded975dd0c874730fe02ed3c13e5a0e9cabe97d637
   requires_python: '>=3.11'
 - conda: https://conda.anaconda.org/conda-forge/noarch/tomli-2.4.1-pyhcf101f3_0.conda
   sha256: 91cafdb64268e43e0e10d30bd1bef5af392e69f00edd34dfaf909f69ab2da6bd
