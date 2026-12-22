@@ -127,7 +127,8 @@ def test_env_wiring():
     cfg = build_device_config(catalog["cmod"])
     assert cfg["default_tree_path"] == EXPECTED_TREE_PATH
     assert "MDS_PATH" in cfg
-    assert cfg.get("XRD_PELICANUSEAUTHHEADERS") == "true"
+    # fdp no longer uses XRootD, so no XRD_* settings are emitted.
+    assert not [k for k in cfg if k.startswith("XRD_")]
     # Locator-gated: cmod has no ptdata_indexed or sql locator, so none of
     # these may be emitted.
     for leaked in ("PTDATA_LOC", "PTDATA_JSON_INDEX_DIR", "TDSVER", "D3DATA"):
